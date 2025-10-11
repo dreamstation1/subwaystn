@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>지하철 실시간 전광판</title>
+    <style>
+        @font-face {
+            font-family: 'DungGeunMo';
+            src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_six@1.2/DungGeunMo.woff') format('woff');
+            font-weight: normal;
+            font-style: normal;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #2a2a2a;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .control-panel {
+            margin-bottom: 30px;
+            text-align: center;
+        }
+
+        .control-panel input {
+            padding: 10px 20px;
+            font-size: 16px;
+            border: 2px solid #555;
+            border-radius: 5px;
+            background: #1a1a1a;
+            color: #fff;
+            margin-right: 10px;
+        }
+
+        .control-panel button {
+            padding: 10px 30px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            background: #4CAF50;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .control-panel button:hover {
+            background: #45a049;
+        }
+
+        .led-board-container {
+            background: linear-gradient(145deg, #4a4a4a, #2d2d2d);
+            border-radius: 15px;
+            padding: 40px 40px;
+            box-shadow: 
+                0 10px 40px rgba(0, 0, 0, 0.8),
+                inset 0 2px 5px rgba(255, 255, 255, 0.1);
+            position: relative;
+            width: 1200px;
+            height: 500px;
+        }
+
+        .led-board {
+            background: #000000;
+            border: 3px solid #1a1a1a;
+            border-radius: 8px;
+            padding: 20px 40px 60px 40px;
+            position: relative;
+            height: 350px;
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.9);
+            overflow: hidden;
+            transition: opacity 0.3s ease-in-out;
+        }
+
+        .led-board::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                repeating-linear-gradient(
+                    0deg,
+                    transparent,
+                    transparent 5px,
+                    rgba(20, 20, 20, 0.8) 5px,
+                    rgba(20, 20, 20, 0.8) 7px
+                ),
+                repeating-linear-gradient(
+                    90deg,
+                    transparent,
+                    transparent 5px,
+                    rgba(20, 20, 20, 0.8) 5px,
+                    rgba(20, 20, 20, 0.8) 7px
+                );
+            background-size: 7px 7px;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .led-line {
+            display: grid;
+            grid-template-columns: repeat(20, 1fr);
+            gap: 3px;
+            margin: 5px 0;
+            font-family: 'DungGeunMo', monospace;
+            font-size: 3.5rem;
+            font-weight: normal;
+            line-height: 1;
+            text-align: center;
+            align-items: center;
+            justify-items: center;
+            position: relative;
+            z-index: 1;
+        }
+
+        .led-line.first-line {
+            font-size: 5rem;
+            margin-bottom: 5px;
+            margin-top: 0px;
+            position: relative;
+            z-index: 10;
+            background: #000000;
+        }
+
+        .led-line.center-align {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 3px;
+        }
+
+        .vertical-center {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            height: 100%;
+        }
+
+        .led-line.mask-box {
+            overflow: hidden;
+            height: 110px;
+            position: relative;
+        }
+
+        .led-line.first-line.mask-box {
+            height: 110px;
+            position: relative;
+        }
+
+        .led-line.first-line.mask-box:first-child {
+            z-index: 10;
+            background: #000000;
+        }
+
+        .led-line.first-line.mask-box:nth-child(2),
+        .led-line.first-line.mask-box:nth-child(3) {
+            z-index: 1;
+            background: transparent;
+        }
+
+        .char {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-shadow: 0 0 8px currentColor;
+            width: 100%;
+            height: 90px;
+            border-radius: 2px;
+            position: relative;
+            margin: 0 auto;
+            padding-bottom: 0px;
+            padding-top: 15px;
+        }
+
+        .char.green { color: #00ff00; }
+        .char.yellow { color: #ffff00; }
+        .char.red { color: #ff0000; }
+
+        /* 정확한 위치 배치를 위한 그리드 클래스 */
+        .char.pos-1 { grid-column: 1; }
+        .char.pos-2 { grid-column: 2; }
+        .char.pos-3 { grid-column: 3; }
+        .char.pos-4 { grid-column: 4; }
+        .char.pos-5 { grid-column: 5; }
+        .char.pos-6 { grid-column: 6; }
+        .char.pos-7 { grid-column: 7; }
+        .char.pos-8 { grid-column: 8; }
+        .char.pos-9 { grid-column: 9; }
+        .char.pos-10 { grid-column: 10; }
+        .char.pos-11 { grid-column: 11; }
+        .char.pos-12 { grid-column: 12; }
+        .char.pos-13 { grid-column: 13; }
+        .char.pos-14 { grid-column: 14; }
+        .char.pos-15 { grid-column: 15; }
+        .char.pos-16 { grid-column: 16; }
+        .char.pos-17 { grid-column: 17; }
+        .char.pos-18 { grid-column: 18; }
+        .char.pos-19 { grid-column: 19; }
+        .char.pos-20 { grid-column: 20; }
+
+        /* 슬라이드 애니메이션 */
+        .slide-up {
+            animation: slideUp 0.5s linear forwards;
+        }
+        
+        @keyframes slideUp {
+            from {
+                transform: translateY(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateY(-100%);
+                opacity: 1;
+            }
+        }
+
+        .slide-down {
+            animation: slideDown 0.5s linear forwards;
+        }
+        
+        @keyframes slideDown {
+            from {
+                transform: translateY(150%);
+                opacity: 1;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .copyright {
+            position: absolute;
+            bottom: 10px;
+            right: 15px;
+            color: #444;
+            font-size: 0.8rem;
+            font-family: Arial, sans-serif;
+        }
+
+        /* API 데이터 표시 */
+        .api-info {
+            color: #999;
+            font-size: 0.75rem;
+            font-family: 'Courier New', monospace;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            text-align: left;
+            border-left: 3px solid #4CAF50;
+        }
+
+        .status-message {
+            text-align: center;
+            font-family: 'DungGeunMo', monospace;
+            font-size: 2.5rem;
+            color: #00ff00;
+            text-shadow: 0 0 10px #00ff00;
+            padding: 40px;
+        }
+
+        .status-message.error {
+            color: #ff0000;
+            text-shadow: 0 0 10px #ff0000;
+        }
+
+        @media (max-width: 768px) {
+            .led-line { font-size: 2.2rem; }
+            .led-line.first-line { font-size: 2.5rem; }
+            .led-board-container { padding: 25px 15px; }
+            .led-board { padding: 30px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="control-panel">
+        <div id="apiInfoTop" style="margin-bottom: 15px; display: none;"></div>
+        <input type="text" id="stationInput" placeholder="역 이름 입력 (예: 영등포)" value="영등포" />
+        <select id="directionSelect" style="padding: 10px; font-size: 16px; border: 2px solid #555; border-radius: 5px; background: #1a1a1a; color: #fff; margin-right: 10px;">
+            <option value="all">전체 방면</option>
+            <option value="상행">상행 (외선)</option>
+            <option value="하행">하행 (내선)</option>
+        </select>
+        <button onclick="loadStation()">조회</button>
+        <br><br>
+        <label style="color: #fff; font-size: 14px;">
+            배경음악 볼륨: 
+            <input type="range" id="volumeControl" min="0" max="100" value="100" style="width: 200px; vertical-align: middle;">
+            <span id="volumeValue" style="margin-left: 10px;">100%</span>
+        </label>
+        <button onclick="testAudio()" style="margin-left: 10px; padding: 5px 15px; background: #2196F3; color: white; border: none; border-radius: 3px; cursor: pointer;">🔊 오디오 테스트</button>
+        <span id="audioStatus" style="margin-left: 20px; color: #999; font-size: 12px;"></span>
+        <br>
+        <span style="color: #999; font-size: 12px;">※ 진입 안내방송은 항상 최대 볼륨으로 재생됩니다</span>
+    </div>
+
+    <div class="led-board-container">
+        <div class="led-board" id="ledBoard">
+            <div class="status-message">역 이름을 입력하세요</div>
+        </div>
+        <div class="copyright">©도천교통공사</div>
+    </div>
+
+    <!-- 새벽 시간대 오디오 재생 -->
+    <audio id="nightAudio" loop volume="1.0">
+        <source src="bye bye.mp3" type="audio/mpeg">
+    </audio>
+    
+    <!-- 진입 안내 방송용 (화면에 안 나타남, 소리만) -->
+    <audio id="announcementAudio" preload="auto" style="display: none;">
+    </audio>
+
+    <script>
+        const API_KEY = '484743764673657535334b64686f56';
+        
+        // 오디오 재생 관련 변수
+        let isAudioPlaying = false;
+        let audioUnlocked = false;
+        
+        // 화면 순환 관련 변수
+        let displayMode = 0; // 0: 기본 열차 정보, 1: 당역 출발, 2: 현재시각
+        let lastTrainData = null;
+        let hasDeparted = false;
+        let previousArrivedTrain = null; // 이전에 도착했던 열차 정보 저장
+        let lastAnnouncedTrain = null; // 마지막으로 안내방송한 열차 (중복 방지)
+
+        // 오디오 재생 권한 획득
+        function unlockAudio() {
+            if (audioUnlocked) return;
+            
+            const audio = document.getElementById('nightAudio');
+            const statusEl = document.getElementById('audioStatus');
+            
+            audio.play().then(() => {
+                audio.pause();
+                audio.currentTime = 0;
+                audioUnlocked = true;
+                console.log('오디오 재생 권한 획득 성공');
+                if (statusEl) statusEl.textContent = '🔊 오디오 준비 완료';
+                if (statusEl) statusEl.style.color = '#4CAF50';
+            }).catch(e => {
+                console.log('오디오 재생 권한 대기 중...', e);
+                if (statusEl) statusEl.textContent = '⚠️ 오디오 권한 대기 중 (조회 버튼 클릭)';
+                if (statusEl) statusEl.style.color = '#ff9800';
+            });
+        }
+
+        // 오디오 재생 함수
+        function startNightAudio() {
+            if (isAudioPlaying) {
+                console.log('오디오 이미 재생 중...');
+                return;
+            }
+            
+            if (!audioUnlocked) {
+                console.log('오디오 권한이 없습니다. unlockAudio() 먼저 호출 필요');
+                return;
+            }
+            
+            const audio = document.getElementById('nightAudio');
+            const volumeControl = document.getElementById('volumeControl');
+            const statusEl = document.getElementById('audioStatus');
+            
+            // 볼륨 설정 (0.0 ~ 1.0)
+            if (volumeControl) {
+                audio.volume = volumeControl.value / 100;
+            } else {
+                audio.volume = 1.0;
+            }
+            
+            isAudioPlaying = true;
+            audio.currentTime = 0;
+            
+            audio.play().then(() => {
+                console.log('오디오 재생 시작 (볼륨: ' + Math.round(audio.volume * 100) + '%)');
+                if (statusEl) statusEl.textContent = '🎵 오디오 재생 중';
+                if (statusEl) statusEl.style.color = '#4CAF50';
+            }).catch(e => {
+                console.log('오디오 재생 실패:', e);
+                isAudioPlaying = false;
+                if (statusEl) statusEl.textContent = '❌ 오디오 재생 실패';
+                if (statusEl) statusEl.style.color = '#f44336';
+            });
+        }
+
+        // 오디오 중단 함수
+        function stopNightAudio() {
+            if (!isAudioPlaying) return;
+            
+            isAudioPlaying = false;
+            const audio = document.getElementById('nightAudio');
+            const statusEl = document.getElementById('audioStatus');
+            
+            audio.pause();
+            audio.currentTime = 0;
+            console.log('오디오 중단');
+            
+            if (statusEl && audioUnlocked) {
+                statusEl.textContent = '🔊 오디오 준비 완료';
+                statusEl.style.color = '#4CAF50';
+            }
+        }
+
+        // 새벽 시간 확인 함수
+        function isNightTime() {
+            const now = new Date();
+            const hour = now.getHours();
+            return hour >= 1 && hour < 6;
+        }
+
+        // 진입 안내 방송 재생 함수
+        function playAnnouncement(destination, directAt) {
+            if (!audioUnlocked) {
+                console.log('오디오 권한이 없어 안내방송을 재생할 수 없습니다.');
+                return;
+            }
+            
+            // 중복 재생 방지 (같은 열차는 한 번만 안내)
+            const trainKey = `${destination}_${directAt}`;
+            if (lastAnnouncedTrain === trainKey) {
+                console.log('이미 안내방송을 재생한 열차입니다:', trainKey);
+                return;
+            }
+            
+            const audio = document.getElementById('announcementAudio');
+            
+            // 파일명 생성 (예: 인천.mp4, 광운대.mp4, 청량리급.mp4)
+            let fileName = destination;
+            if (directAt === 1) {
+                fileName += '급'; // 급행
+            } else if (directAt === 7) {
+                fileName += '특'; // 특급
+            }
+            fileName += '.mp4';
+            
+            console.log('안내방송 재생 시도:', fileName);
+            
+            // 볼륨을 최대로 설정
+            audio.volume = 1.0;
+            
+            // 오디오 소스 설정
+            audio.src = fileName;
+            audio.load();
+            
+            // 재생 시도
+            const playPromise = audio.play();
+            
+            if (playPromise !== undefined) {
+                playPromise.then(() => {
+                    console.log('안내방송 재생 성공:', fileName, '(볼륨: 100%)');
+                    lastAnnouncedTrain = trainKey; // 재생 성공 시 기록
+                    
+                    // 재생 중 볼륨 다시 확인 (일부 브라우저에서 변경될 수 있음)
+                    audio.volume = 1.0;
+                    
+                    // 재생 완료 후 초기화
+                    audio.onended = () => {
+                        console.log('안내방송 재생 완료');
+                        // 5초 후 다시 안내 가능하도록 초기화
+                        setTimeout(() => {
+                            lastAnnouncedTrain = null;
+                        }, 5000);
+                    };
+                }).catch(e => {
+                    console.log('안내방송 재생 실패:', fileName, e);
+                    // 파일이 없을 수 있으므로 에러는 무시
+                });
+            }
+        }
+
+        // 오디오 테스트 함수 (수동 재생)
+        function testAudio() {
+            const statusEl = document.getElementById('audioStatus');
+            
+            // 먼저 권한 획득 시도
+            if (!audioUnlocked) {
+                unlockAudio();
+                setTimeout(() => {
+                    if (audioUnlocked) {
+                        startNightAudio();
+                    } else {
+                        if (statusEl) {
+                            statusEl.textContent = '❌ 오디오 권한이 필요합니다';
+                            statusEl.style.color = '#f44336';
+                        }
+                        alert('오디오 재생 권한이 필요합니다.\n브라우저에서 미디어 재생을 허용해주세요.');
+                    }
+                }, 100);
+            } else {
+                // 이미 재생 중이면 중단, 아니면 재생
+                if (isAudioPlaying) {
+                    stopNightAudio();
+                    if (statusEl) {
+                        statusEl.textContent = '⏸️ 오디오 중단됨';
+                        statusEl.style.color = '#ff9800';
+                    }
+                } else {
+                    startNightAudio();
+                }
+            }
+        }
+
+        function wrapChar(char, color, position = null) {
+            let classes = `char ${color}`;
+            if (position) {
+                classes += ` pos-${position}`;
+            }
+            return `<span class="${classes}">${char}</span>`;
+        }
+
+        async function fetchSubwayInfo(stationName) {
+            try {
+                const url = `http://swopenAPI.seoul.go.kr/api/subway/${API_KEY}/json/realtimeStationArrival/0/5/${encodeURIComponent(stationName)}`;
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (!data.realtimeArrivalList || data.realtimeArrivalList.length === 0) {
+                    return null;
+                }
+                
+                return data.realtimeArrivalList;
+            } catch (error) {
+                console.error('API 오류:', error);
+                throw error;
+            }
+        }
+
+        function getMinutes(seconds) {
+            if (!seconds || seconds === '0') return 0;
+            return Math.ceil(parseInt(seconds) / 60);
+        }
+
+        function getCurrentLocation(arvlMsg) {
+            if (!arvlMsg) return '정보없음';
+            
+            if (arvlMsg.includes('전역') && (arvlMsg.includes('도착') || arvlMsg.includes('접근') || arvlMsg.includes('진입'))) {
+                return '전역';
+            }
+            
+            const parenthesesMatch = arvlMsg.match(/\(([가-힣]+)\)/);
+            if (parenthesesMatch) {
+                return parenthesesMatch[1];
+            }
+            
+            const locationMatch = arvlMsg.match(/([가-힣]+역)/);
+            if (locationMatch) {
+                const location = locationMatch[1].replace('역', '');
+                if (location.length >= 2) {
+                    return location;
+                }
+            }
+            
+            const words = arvlMsg.match(/[가-힣]{2,}/g);
+            if (words) {
+                const excludeWords = ['전역', '도착', '진입', '접근', '출발', '대기', '열차', '잠시', '후에', '분', '초'];
+                
+                for (let word of words) {
+                    if (!excludeWords.includes(word) && word.length >= 2) {
+                        return word;
+                    }
+                }
+            }
+            
+            return '정보없음';
+        }
+
+        function getStatus(arvlMsg) {
+            if (!arvlMsg) return '정보없음';
+            
+            if (arvlMsg.includes('도착')) return '도착';
+            if (arvlMsg.includes('진입')) return '진입';
+            if (arvlMsg.includes('접근')) return '접근';
+            if (arvlMsg.includes('출발')) return '출발';
+            if (arvlMsg.includes('대기')) return '대기';
+            
+            return '접근';
+        }
+
+        async function loadStation() {
+            const stationInput = document.getElementById('stationInput');
+            const stationName = stationInput.value.trim();
+            const directionSelect = document.getElementById('directionSelect');
+            const selectedDirection = directionSelect.value;
+            const ledBoard = document.getElementById('ledBoard');
+
+            unlockAudio();
+
+            if (!stationName) {
+                alert('역 이름을 입력하세요');
+                return;
+            }
+
+            ledBoard.innerHTML = '<div class="status-message">열차정보 조회중...</div>';
+
+            try {
+                let trains = await fetchSubwayInfo(stationName);
+                
+                // 방면 필터링
+                if (trains && trains.length > 0 && selectedDirection !== 'all') {
+                    const originalCount = trains.length;
+                    trains = trains.filter(train => {
+                        const trainLineNm = train.trainLineNm || '';
+                        const updnLine = train.updnLine || ''; // 상행/하행 정보
+                        
+                        console.log('방면 필터:', {
+                            trainLineNm,
+                            updnLine,
+                            selectedDirection
+                        });
+                        
+                        // updnLine: "상행" 또는 "하행" 또는 "0"(상행), "1"(하행)
+                        if (selectedDirection === '상행') {
+                            return updnLine.includes('상행') || updnLine === '0';
+                        } else if (selectedDirection === '하행') {
+                            return updnLine.includes('하행') || updnLine === '1';
+                        }
+                        return true;
+                    });
+                    
+                    console.log(`방면 필터 결과: ${originalCount}개 → ${trains.length}개 (${selectedDirection})`);
+                }
+                
+                // API 응답을 항상 콘솔에 출력
+                console.log('=== API 응답 (필터링 후) ===');
+                console.log('역 이름:', stationName);
+                console.log('선택된 방면:', selectedDirection);
+                console.log('열차 데이터:', trains);
+                if (trains && trains.length > 0) {
+                    console.log('열차 개수:', trains.length);
+                    trains.forEach((train, index) => {
+                        console.log(`[${index + 1}번째 열차]`, {
+                            행선지: train.trainLineNm,
+                            도착메시지: train.arvlMsg2,
+                            남은시간: train.barvlDt + '초',
+                            상하행: train.updnLine,
+                            급행여부: train.directAt,
+                            막차여부: train.lstcarAt
+                        });
+                    });
+                } else {
+                    console.log('열차 데이터 없음');
+                }
+                console.log('================================');
+                
+                // API에서 데이터가 없으면 조정중 표시
+                if (!trains || trains.length === 0) {
+                    console.log('열차 정보 없음 - 조정중 표시');
+                    const apiInfoTop = document.getElementById('apiInfoTop');
+                    apiInfoTop.textContent = `API: ${stationName} - 데이터 없음`;
+                    apiInfoTop.style.display = 'block';
+                    
+                    // 새벽 시간대면 오디오 재생 시작
+                    console.log('현재 시간:', new Date().getHours() + '시');
+                    console.log('새벽 시간대 여부:', isNightTime());
+                    
+                    if (isNightTime()) {
+                        console.log('새벽 시간대 → 오디오 재생 시도');
+                        startNightAudio();
+                    } else {
+                        console.log('새벽 시간대 아님 (1~6시만 자동 재생). 수동 테스트는 "오디오 테스트" 버튼 클릭');
+                    }
+                    
+                    // 조정중 메시지 표시 (가로 + 세로 중앙 정렬)
+                    let html = '';
+                    html += '<div class="vertical-center">';
+                    html += '<div class="led-line center-align" style="font-size: 16rem;">';
+                    
+                    const msg = '조정중';
+                    for (let i = 0; i < msg.length; i++) {
+                        html += wrapChar(msg[i], 'yellow');
+                    }
+                    html += '</div>';
+                    html += '</div>';
+                    
+                    ledBoard.innerHTML = html;
+                    return;
+                }
+
+                // 열차 정보가 있으면 오디오 중단
+                stopNightAudio();
+
+                const train = trains[0];
+                const trainLineNm = train.trainLineNm || '';
+                const arvlMsg = train.arvlMsg2 || train.arvlMsg3 || '';
+                const barvlDt = train.barvlDt || 0;
+                const minutes = getMinutes(barvlDt);
+                let directAt = train.directAt || 0;
+                let lstcarAt = train.lstcarAt || 0;
+                
+                if (trainLineNm.includes('(막차)')) {
+                    lstcarAt = 1;
+                }
+                
+                if (trainLineNm.includes('(급행)')) {
+                    directAt = 1;
+                } else if (trainLineNm.includes('(특급)')) {
+                    directAt = 7;
+                }
+                
+                const apiData = `API: ${trainLineNm} | ${arvlMsg} | ${barvlDt}초 | directAt:${directAt} | lstcarAt:${lstcarAt}`;
+                
+                let destination = trainLineNm.replace('행', '').replace('방면', '').split('-')[0].trim();
+                let isTerminalStation = false;
+                
+                if (trainLineNm.includes(stationName) || destination === stationName || 
+                    trainLineNm.includes(stationName + '행') || trainLineNm.includes(stationName + '방면')) {
+                    isTerminalStation = true;
+                    destination = '당역종착';
+                }
+                
+                const apiInfoTop = document.getElementById('apiInfoTop');
+                apiInfoTop.className = 'api-info';
+                apiInfoTop.textContent = apiData;
+                apiInfoTop.style.display = 'block';
+                
+                let html = '';
+
+                // 당역 도착 감지 (진입 후 도착)
+                const isArrived = arvlMsg.includes('도착') && !arvlMsg.includes('전역');
+                
+                // 출발 감지는 API 메시지에만 의존
+                let isDeparting = false;
+                
+                // API 메시지에 "출발" 키워드가 명시적으로 있는 경우만 처리
+                if (arvlMsg.includes('출발') && (arvlMsg.includes('방금') || arvlMsg.includes('출발하였')) && !arvlMsg.includes('전역')) {
+                    isDeparting = true;
+                    hasDeparted = true;
+                    lastTrainData = trains;
+                    console.log('열차 출발 감지 (API 메시지):', arvlMsg);
+                }
+                
+                // 도착 정보 저장 (출발 판단에는 사용하지 않음)
+                if (isArrived) {
+                    previousArrivedTrain = {
+                        trainLineNm: trainLineNm,
+                        destination: destination,
+                        timestamp: Date.now()
+                    };
+                    console.log('열차 도착 감지:', previousArrivedTrain);
+                }
+                
+                // 화면 순환 로직
+                if (hasDeparted) {
+                    if (displayMode === 1) {
+                        renderDepartureScreen();
+                        ledBoard.style.opacity = '0.7';
+                        setTimeout(() => { ledBoard.style.opacity = '1'; }, 100);
+                        return;
+                    } else if (displayMode === 2) {
+                        showCurrentTimeInCycle();
+                        ledBoard.style.opacity = '0.7';
+                        setTimeout(() => { ledBoard.style.opacity = '1'; }, 100);
+                        return;
+                    }
+                }
+                
+                // 당역 도착 (진입 후 도착)
+                if (isArrived) {
+                    // "이번열차: ##행" 화면 표시 (가로 + 세로 중앙 정렬)
+                    html += '<div class="vertical-center">';
+                    html += '<div class="led-line first-line center-align">';
+                    html += wrapChar('이', 'green');
+                    html += wrapChar('번', 'green');
+                    html += wrapChar('열', 'green');
+                    html += wrapChar('차', 'green');
+                    html += wrapChar(':', 'green');
+                    html += wrapChar(' ', 'green');
+                    
+                    // 행선지 (노란색)
+                    for (let i = 0; i < destination.length; i++) {
+                        html += wrapChar(destination[i], 'yellow');
+                    }
+                    
+                    // 급행/특급 표시
+                    if (!isTerminalStation) {
+                        html += wrapChar(' ', 'yellow');
+                        if (directAt === 1) {
+                            html += wrapChar('급', 'red');
+                            html += wrapChar('행', 'red');
+                        } else if (directAt === 7) {
+                            html += wrapChar('특', 'red');
+                            html += wrapChar('급', 'red');
+                        } else {
+                            html += wrapChar('행', 'green');
+                        }
+                    }
+                    
+                    if (lstcarAt === 1) {
+                        html += wrapChar(' ', 'yellow');
+                        html += wrapChar('막', 'red');
+                        html += wrapChar('차', 'red');
+                    }
+                    html += '</div>';
+                    html += '</div>';
+                    
+                } else if (isDeparting) {
+                    // 당역 출발 화면 표시 (가로 + 세로 중앙 정렬)
+                    html += '<div class="vertical-center">';
+                    html += '<div class="led-line first-line center-align">';
+                    
+                    const greenPart1 = '열차가 방금 ';
+                    for (let j = 0; j < greenPart1.length; j++) {
+                        html += wrapChar(greenPart1[j], 'green');
+                    }
+                    
+                    const redPart1 = '출발하였으니';
+                    for (let j = 0; j < redPart1.length; j++) {
+                        html += wrapChar(redPart1[j], 'red');
+                    }
+                    html += '</div>';
+                    
+                    html += '<div class="led-line first-line center-align">';
+                    const yellowPart = '다음열차를 ';
+                    for (let j = 0; j < yellowPart.length; j++) {
+                        html += wrapChar(yellowPart[j], 'yellow');
+                    }
+                    
+                    const redPart2 = '이용하여';
+                    for (let j = 0; j < redPart2.length; j++) {
+                        html += wrapChar(redPart2[j], 'red');
+                    }
+                    html += '</div>';
+                    
+                    html += '<div class="led-line first-line center-align">';
+                    html += wrapChar('주', 'green');
+                    html += wrapChar('시', 'green');
+                    html += wrapChar('기', 'green');
+                    html += wrapChar(' ', 'green');
+                    html += wrapChar('바', 'green');
+                    html += wrapChar('랍', 'green');
+                    html += wrapChar('니', 'green');
+                    html += wrapChar('다', 'green');
+                    html += '</div>';
+                    html += '</div>';
+                    
+                } else if (arvlMsg.includes('전역') && arvlMsg.includes('출발') && !arvlMsg.includes('도착') && !arvlMsg.includes('접근') && !arvlMsg.includes('진입')) {
+                    // 전역 출발 - 3줄로 표시 (가로 + 세로 중앙 정렬)
+                    html += '<div class="vertical-center">';
+                    html += '<div class="led-line first-line center-align">';
+                    
+                    // 첫째줄: "[행선지] [급행/특급] 열차가"
+                    for (let i = 0; i < destination.length; i++) {
+                        html += wrapChar(destination[i], 'yellow');
+                    }
+                    html += wrapChar(' ', 'yellow');
+                    
+                    // 급행/특급 표시
+                    if (!isTerminalStation) {
+                        if (directAt === 1) {
+                            html += wrapChar('급', 'red');
+                            html += wrapChar('행', 'red');
+                            html += wrapChar(' ', 'yellow');
+                        } else if (directAt === 7) {
+                            html += wrapChar('특', 'red');
+                            html += wrapChar('급', 'red');
+                            html += wrapChar(' ', 'yellow');
+                        }
+                    }
+                    
+                    html += wrapChar('열', 'yellow');
+                    html += wrapChar('차', 'yellow');
+                    html += wrapChar('가', 'yellow');
+                    html += '</div>';
+                    
+                    // 둘째줄: "전 역을 출발하였습니다"
+                    html += '<div class="led-line first-line center-align">';
+                    html += wrapChar('전', 'red');
+                    html += wrapChar(' ', 'red');
+                    html += wrapChar('역', 'red');
+                    html += wrapChar('을', 'red');
+                    html += wrapChar(' ', 'green');
+                    html += wrapChar('출', 'green');
+                    html += wrapChar('발', 'green');
+                    html += wrapChar('하', 'green');
+                    html += wrapChar('였', 'green');
+                    html += wrapChar('습', 'green');
+                    html += wrapChar('니', 'green');
+                    html += wrapChar('다', 'green');
+                    html += '</div>';
+                    html += '</div>';
+                    
+                } else if ((arvlMsg.includes('진입') || arvlMsg.includes('들어오고') || arvlMsg.includes('통과')) && !arvlMsg.includes('전역')) {
+                    // 자기 역 진입 - 안내방송 재생
+                    playAnnouncement(destination, directAt);
+                    
+                    html += '<div class="led-line first-line mask-box">';
+                    html += wrapChar('이', 'green', 1);
+                    html += wrapChar('번', 'green', 2);
+                    html += wrapChar('열', 'green', 3);
+                    html += wrapChar('차', 'green', 4);
+                    html += wrapChar(':', 'green', 5);
+                    html += wrapChar(' ', 'green', 6);
+                    
+                    let pos = 7;
+                    for (let i = 0; i < destination.length; i++) {
+                        html += wrapChar(destination[i], 'yellow', pos++);
+                    }
+                    
+                    if (!isTerminalStation) {
+                        html += wrapChar(' ', 'yellow', pos++);
+                        if (directAt === 1) {
+                            html += wrapChar('급', 'red', pos++);
+                            html += wrapChar('행', 'red', pos++);
+                        } else if (directAt === 7) {
+                            html += wrapChar('특', 'red', pos++);
+                            html += wrapChar('급', 'red', pos++);
+                        } else {
+                            html += wrapChar('행', 'green', pos++);
+                        }
+                    }
+                    
+                    if (lstcarAt === 1) {
+                        html += wrapChar(' ', 'yellow', pos++);
+                        html += wrapChar('막', 'red', pos++);
+                        html += wrapChar('차', 'red', pos++);
+                    }
+                    
+                    while (pos <= 20) {
+                        html += wrapChar('', 'yellow', pos++);
+                    }
+                    html += '</div>';
+                    
+                    html += '<div class="led-line first-line mask-box">';
+                    pos = 1;
+                    const msg2 = '열차가 들어오고 있습니다';
+                    for (let j = 0; j < msg2.length; j++) {
+                        if (j >= 4 && j <= 7) {
+                            html += wrapChar(msg2[j], 'red', pos++);
+                        } else {
+                            html += wrapChar(msg2[j], 'green', pos++);
+                        }
+                    }
+                    
+                    while (pos <= 20) {
+                        html += wrapChar('', 'green', pos++);
+                    }
+                    html += '</div>';
+                    
+                    html += '<div class="led-line first-line mask-box">';
+                    for (let i = 0; i < 20; i++) {
+                        html += wrapChar('', 'green', i + 1);
+                    }
+                    html += '</div>';
+                    
+                    ledBoard.innerHTML = html;
+                    
+                    // 애니메이션 시작
+                    setTimeout(() => {
+                        const ledLines = document.querySelectorAll('.led-line');
+                        
+                        if (ledLines.length < 3) return;
+                        
+                        ledLines[1].classList.add('slide-up');
+                        ledLines[2].classList.add('slide-up');
+                        
+                        setTimeout(() => {
+                            let secondHtml = '';
+                            let thirdHtml = '';
+                            let pos = 1;
+                            
+                            if (lstcarAt === 1) {
+                                // 막차
+                                const msg2 = '이번열차는 오늘의';
+                                for (let j = 0; j < msg2.length; j++) {
+                                    secondHtml += wrapChar(msg2[j], 'green', pos++);
+                                }
+                                while (pos <= 20) {
+                                    secondHtml += wrapChar('', 'green', pos++);
+                                }
+                                
+                                pos = 1;
+                                secondHtml += wrapChar('마', 'yellow', pos++);
+                                secondHtml += wrapChar('지', 'yellow', pos++);
+                                secondHtml += wrapChar('막', 'yellow', pos++);
+                                secondHtml += wrapChar(' ', 'yellow', pos++);
+                                secondHtml += wrapChar('열', 'red', pos++);
+                                secondHtml += wrapChar('차', 'red', pos++);
+                                secondHtml += wrapChar('입', 'red', pos++);
+                                secondHtml += wrapChar('니', 'red', pos++);
+                                secondHtml += wrapChar('다', 'red', pos++);
+                                
+                                while (pos <= 20) {
+                                    thirdHtml += wrapChar('', 'red', pos++);
+                                }
+                            } else if (arvlMsg.includes('통과')) {
+                                // 당역 통과
+                                const msg2 = '다음열차를 이용하여';
+                                for (let j = 0; j < msg2.length; j++) {
+                                    secondHtml += wrapChar(msg2[j], 'yellow', pos++);
+                                }
+                                while (pos <= 20) {
+                                    secondHtml += wrapChar('', 'yellow', pos++);
+                                }
+                                
+                                pos = 1;
+                                thirdHtml += wrapChar('주', 'green', pos++);
+                                thirdHtml += wrapChar('시', 'green', pos++);
+                                thirdHtml += wrapChar('기', 'green', pos++);
+                                thirdHtml += wrapChar(' ', 'green', pos++);
+                                thirdHtml += wrapChar('바', 'green', pos++);
+                                thirdHtml += wrapChar('랍', 'green', pos++);
+                                thirdHtml += wrapChar('니', 'green', pos++);
+                                thirdHtml += wrapChar('다', 'green', pos++);
+                                
+                                while (pos <= 20) {
+                                    thirdHtml += wrapChar('', 'green', pos++);
+                                }
+                            } else if (isTerminalStation) {
+                                // 당역종착
+                                const msg2 = '한걸음 뒤로 물러서';
+                                for (let j = 0; j < msg2.length; j++) {
+                                    if (j < 3) {
+                                        secondHtml += wrapChar(msg2[j], 'green', pos++);
+                                    } else {
+                                        secondHtml += wrapChar(msg2[j], 'yellow', pos++);
+                                    }
+                                }
+                                while (pos <= 20) {
+                                    secondHtml += wrapChar('', 'green', pos++);
+                                }
+                                
+                                pos = 1;
+                                const msg3 = '주십시오';
+                                for (let j = 0; j < msg3.length; j++) {
+                                    thirdHtml += wrapChar(msg3[j], 'green', pos++);
+                                }
+                                while (pos <= 20) {
+                                    thirdHtml += wrapChar('', 'green', pos++);
+                                }
+                            } else {
+                                // 일반 열차
+                                const msg2 = '질서있게 승차하여';
+                                for (let j = 0; j < msg2.length; j++) {
+                                    if (j < 4) {
+                                        secondHtml += wrapChar(msg2[j], 'yellow', pos++);
+                                    } else if (j === 4) {
+                                        secondHtml += wrapChar(' ', 'yellow', pos++);
+                                    } else {
+                                        secondHtml += wrapChar(msg2[j], 'red', pos++);
+                                    }
+                                }
+                                while (pos <= 20) {
+                                    secondHtml += wrapChar('', 'yellow', pos++);
+                                }
+                                
+                                pos = 1;
+                                thirdHtml += wrapChar('주', 'green', pos++);
+                                thirdHtml += wrapChar('시', 'green', pos++);
+                                thirdHtml += wrapChar('기', 'green', pos++);
+                                thirdHtml += wrapChar(' ', 'green', pos++);
+                                thirdHtml += wrapChar('바', 'green', pos++);
+                                thirdHtml += wrapChar('랍', 'green', pos++);
+                                thirdHtml += wrapChar('니', 'green', pos++);
+                                thirdHtml += wrapChar('다', 'green', pos++);
+                                
+                                while (pos <= 20) {
+                                    thirdHtml += wrapChar('', 'green', pos++);
+                                }
+                            }
+                            
+                            ledLines[1].innerHTML = secondHtml;
+                            ledLines[2].innerHTML = thirdHtml;
+                            
+                            if (ledLines.length >= 3) {
+                                ledLines[1].classList.remove('slide-up');
+                                ledLines[2].classList.remove('slide-up');
+                                ledLines[1].classList.remove('slide-down');
+                                ledLines[2].classList.remove('slide-down');
+                                
+                                setTimeout(() => {
+                                    ledLines[1].classList.add('slide-down');
+                                    ledLines[2].classList.add('slide-down');
+                                }, 50);
+                                
+                                setTimeout(() => {
+                                    if (ledLines.length >= 3) {
+                                        ledLines[1].classList.remove('slide-down');
+                                        ledLines[2].classList.remove('slide-down');
+                                    }
+                                    restoreOriginalMessage();
+                                }, 5000);
+                            }
+                            
+                        }, 500);
+                    }, 1000);
+                    
+                    return;
+                    
+                } else if (arvlMsg.includes('전역') && arvlMsg.includes('출발') && !arvlMsg.includes('도착') && !arvlMsg.includes('접근') && !arvlMsg.includes('진입')) {
+                    // 전역 출발 - 생략 (필요시 추가)
+                } else {
+                    // 기본 3줄 열차 정보
+                    html += '<div class="led-line first-line">';
+                    let pos = 1;
+                    
+                    for (let j = 0; j < destination.length; j++) {
+                        html += wrapChar(destination[j], 'yellow', pos++);
+                    }
+                    
+                    if (!isTerminalStation) {
+                        if (directAt === 1) {
+                            html += wrapChar(' ', 'yellow', pos++);
+                            html += wrapChar('급', 'red', pos++);
+                            html += wrapChar('행', 'red', pos++);
+                        } else if (directAt === 7) {
+                            html += wrapChar(' ', 'yellow', pos++);
+                            html += wrapChar('특', 'red', pos++);
+                            html += wrapChar('급', 'red', pos++);
+                        } else {
+                            html += wrapChar('행', 'yellow', pos++);
+                        }
+                    }
+                    
+                    if (lstcarAt === 1) {
+                        html += wrapChar(' ', 'yellow', pos++);
+                        html += wrapChar('막', 'red', pos++);
+                        html += wrapChar('차', 'red', pos++);
+                    }
+                    
+                    pos = 10;
+                    const location = getCurrentLocation(arvlMsg);
+                    for (let j = 0; j < location.length; j++) {
+                        html += wrapChar(location[j], 'green', pos++);
+                    }
+                    
+                    pos = 17;
+                    const status = getStatus(arvlMsg);
+                    for (let j = 0; j < status.length; j++) {
+                        html += wrapChar(status[j], 'red', pos++);
+                    }
+                    html += '</div>';
+                    
+                    // 2, 3번째 줄 - 실제 API 데이터가 있을 때만 표시
+                    for (let i = 1; i < 3; i++) {
+                        html += '<div class="led-line first-line">';
+                        
+                        // trains[i]가 실제로 존재하는지 확인
+                        if (trains[i]) {
+                            const trainData = trains[i];
+                            let trainDest = trainData.trainLineNm?.replace('행', '').replace('방면', '').split('-')[0].trim() || '';
+                            
+                            // 당역종착 확인
+                            let isTrainTerminal = false;
+                            if (trainData.trainLineNm?.includes(stationName) || trainDest === stationName) {
+                                isTrainTerminal = true;
+                                trainDest = '당역종착';
+                            }
+                            
+                            console.log(`[${i+1}번째 열차] 행선지: ${trainDest}, 메시지: ${trainData.arvlMsg2 || trainData.arvlMsg3}`);
+                            
+                            pos = 1;
+                            for (let j = 0; j < trainDest.length; j++) {
+                                html += wrapChar(trainDest[j], 'yellow', pos++);
+                            }
+                            
+                            // 급행/특급 표시
+                            let trainDirectAt = trainData.directAt || 0;
+                            let trainLstcarAt = trainData.lstcarAt || 0;
+                            
+                            if (trainData.trainLineNm?.includes('(급행)')) trainDirectAt = 1;
+                            if (trainData.trainLineNm?.includes('(특급)')) trainDirectAt = 7;
+                            if (trainData.trainLineNm?.includes('(막차)')) trainLstcarAt = 1;
+                            
+                            if (!isTrainTerminal) {
+                                if (trainDirectAt === 1) {
+                                    html += wrapChar(' ', 'yellow', pos++);
+                                    html += wrapChar('급', 'red', pos++);
+                                    html += wrapChar('행', 'red', pos++);
+                                } else if (trainDirectAt === 7) {
+                                    html += wrapChar(' ', 'yellow', pos++);
+                                    html += wrapChar('특', 'red', pos++);
+                                    html += wrapChar('급', 'red', pos++);
+                                } else {
+                                    html += wrapChar('행', 'yellow', pos++);
+                                }
+                            }
+                            
+                            if (trainLstcarAt === 1) {
+                                html += wrapChar(' ', 'yellow', pos++);
+                                html += wrapChar('막', 'red', pos++);
+                                html += wrapChar('차', 'red', pos++);
+                            }
+                            
+                            pos = 10;
+                            const trainLoc = getCurrentLocation(trainData.arvlMsg2 || trainData.arvlMsg3);
+                            for (let j = 0; j < trainLoc.length; j++) {
+                                html += wrapChar(trainLoc[j], 'green', pos++);
+                            }
+                            
+                            pos = 17;
+                            const trainStatus = getStatus(trainData.arvlMsg2 || trainData.arvlMsg3);
+                            for (let j = 0; j < trainStatus.length; j++) {
+                                html += wrapChar(trainStatus[j], 'red', pos++);
+                            }
+                        } else {
+                            // 열차 데이터가 없으면 빈 줄
+                            console.log(`[${i+1}번째 열차] 데이터 없음`);
+                            for (let j = 1; j <= 20; j++) {
+                                html += wrapChar('', 'green', j);
+                            }
+                        }
+                        
+                        html += '</div>';
+                    }
+                }
+
+                ledBoard.innerHTML = html;
+
+            } catch (error) {
+                console.error('로드 오류:', error);
+                ledBoard.innerHTML = `
+                    <div class="status-message error">
+                        정보를 불러올 수 없습니다<br>
+                        <small style="font-size: 1.5rem;">역 이름을 확인해주세요</small>
+                    </div>
+                `;
+            }
+        }
+
+        document.getElementById('stationInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                loadStation();
+            }
+        });
+
+        // 현재 시간 표시 (기본 화면)
+        function showCurrentTime() {
+            const now = new Date();
+            const hours = now.getHours().toString().padStart(2, '0');
+            const minutes = now.getMinutes().toString().padStart(2, '0');
+            
+            let html = '';
+            
+            html += '<div class="vertical-center">';
+            html += '<div class="led-line first-line center-align">';
+            const startMsg = '현재시간';
+            for (let i = 0; i < startMsg.length; i++) {
+                html += wrapChar(startMsg[i], 'green');
+            }
+            html += '</div>';
+            
+            html += '<div class="led-line first-line center-align">';
+            const timeMsg = hours + '시 ' + minutes + '분';
+            for (let i = 0; i < timeMsg.length; i++) {
+                if (timeMsg[i] >= '0' && timeMsg[i] <= '9') {
+                    html += wrapChar(timeMsg[i], 'yellow');
+                } else if (timeMsg[i] === '시' || timeMsg[i] === '분') {
+                    html += wrapChar(timeMsg[i], 'red');
+                } else {
+                    html += wrapChar(timeMsg[i], 'yellow');
+                }
+            }
+            html += '</div>';
+            html += '</div>';
+            
+            const ledBoard = document.getElementById('ledBoard');
+            ledBoard.innerHTML = html;
+        }
+
+        // 순환용 현재시각 표시
+        function showCurrentTimeInCycle() {
+            showCurrentTime();
+        }
+
+        // 원래 메시지 복원
+        function restoreOriginalMessage() {
+            const ledLines = document.querySelectorAll('.led-line');
+            if (ledLines.length >= 3) {
+                let secondHtml = '';
+                const departureMsg2 = '열차가 들어오고 있습니다';
+                let pos = 1;
+                
+                for (let j = 0; j < departureMsg2.length; j++) {
+                    if (j >= 4 && j <= 7) {
+                        secondHtml += wrapChar(departureMsg2[j], 'red', pos++);
+                    } else {
+                        secondHtml += wrapChar(departureMsg2[j], 'green', pos++);
+                    }
+                }
+                
+                let thirdHtml = '';
+                for (let i = 0; i < 20; i++) {
+                    thirdHtml += wrapChar('', 'green', i + 1);
+                }
+                
+                ledLines[1].classList.remove('slide-up', 'slide-down');
+                ledLines[2].classList.remove('slide-up', 'slide-down');
+                ledLines[1].innerHTML = secondHtml;
+                ledLines[2].innerHTML = thirdHtml;
+            }
+        }
+
+        // 당역 출발 화면 렌더링
+        function renderDepartureScreen() {
+            let html = '';
+            
+            html += '<div class="vertical-center">';
+            html += '<div class="led-line first-line center-align">';
+            const greenPart1 = '열차가 방금 ';
+            for (let j = 0; j < greenPart1.length; j++) {
+                html += wrapChar(greenPart1[j], 'green');
+            }
+            
+            const redPart1 = '출발하였으니';
+            for (let j = 0; j < redPart1.length; j++) {
+                html += wrapChar(redPart1[j], 'red');
+            }
+            html += '</div>';
+            
+            html += '<div class="led-line first-line center-align">';
+            const yellowPart = '다음열차를 ';
+            for (let j = 0; j < yellowPart.length; j++) {
+                html += wrapChar(yellowPart[j], 'yellow');
+            }
+            
+            const redPart2 = '이용하여';
+            for (let j = 0; j < redPart2.length; j++) {
+                html += wrapChar(redPart2[j], 'red');
+            }
+            html += '</div>';
+            
+            html += '<div class="led-line first-line center-align">';
+            html += wrapChar('주', 'green');
+            html += wrapChar('시', 'green');
+            html += wrapChar('기', 'green');
+            html += wrapChar(' ', 'green');
+            html += wrapChar('바', 'green');
+            html += wrapChar('랍', 'green');
+            html += wrapChar('니', 'green');
+            html += wrapChar('다', 'green');
+            html += '</div>';
+            html += '</div>';
+            
+            const ledBoard = document.getElementById('ledBoard');
+            ledBoard.innerHTML = html;
+        }
+
+        window.onload = function() {
+            showCurrentTime();
+            
+            // 볼륨 컨트롤 이벤트
+            const volumeControl = document.getElementById('volumeControl');
+            const volumeValue = document.getElementById('volumeValue');
+            const audio = document.getElementById('nightAudio');
+            
+            if (volumeControl && volumeValue) {
+                volumeControl.addEventListener('input', function() {
+                    const volume = this.value / 100;
+                    audio.volume = volume;
+                    volumeValue.textContent = this.value + '%';
+                    console.log('볼륨 변경:', this.value + '%');
+                });
+            }
+            
+            // 초기 오디오 권한 시도
+            unlockAudio();
+            
+            setInterval(function() {
+                const stationInput = document.getElementById('stationInput');
+                if (stationInput.value.trim() === '') {
+                    showCurrentTime();
+                } else {
+                    if (hasDeparted) {
+                        displayMode = (displayMode + 1) % 3;
+                        console.log('화면 전환: displayMode =', displayMode);
+                    }
+                    loadStation();
+                }
+            }, 5000);
+        };
+    </script>
+</body>
+</html>
+
